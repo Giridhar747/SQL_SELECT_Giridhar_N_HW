@@ -349,3 +349,240 @@ ORDER BY release_year DESC;
 -- Disadvantages (CTE):
 -- • Slight complex for the simple reports
 
+/* 
+   PART 2 – TASK 1
+   TASK CONDITIONS:
+   Show three employees who generated the highest revenue
+   during the year 2017.
+
+   BUSINESS LOGIC INTERPRETATION:
+   The HR team wants to identify top-performing employees
+   based on the total payment amounts they processed in 2017
+   in order to reward high contributors.
+   */
+
+
+-- JOIN SOLUTION
+
+SELECT
+    s.staff_id,
+    s.first_name,
+    s.last_name,
+    s.store_id,
+    SUM(p.amount) AS total_revenue
+FROM public.payment AS p
+INNER JOIN public.staff AS s
+    ON p.staff_id = s.staff_id
+WHERE p.payment_date >= DATE '2017-01-01'
+  AND p.payment_date <= DATE '2017-12-31'
+GROUP BY
+    s.staff_id,
+    s.first_name,
+    s.last_name,
+    s.store_id
+ORDER BY total_revenue DESC
+LIMIT 3;
+
+-- Advantages (JOIN):
+-- • Faster execution using direct table relationships
+-- • Accurate aggregation of employee revenue
+-- • Easy to justify during the business review
+-- Disadvantages (JOIN):
+-- • Requires understanding of  the joins and grouping 
+
+
+
+-- SUBQUERY SOLUTION
+
+SELECT
+    staff_id,
+    first_name,
+    last_name,
+    store_id,
+    total_revenue
+FROM (
+    SELECT
+        s.staff_id,
+        s.first_name,
+        s.last_name,
+        s.store_id,
+        SUM(p.amount) AS total_revenue
+    FROM public.payment AS p
+    INNER JOIN public.staff AS s
+        ON p.staff_id = s.staff_id
+    WHERE p.payment_date >= DATE '2017-01-01'
+      AND p.payment_date <= DATE '2017-12-31'
+    GROUP BY
+        s.staff_id,
+        s.first_name,
+        s.last_name,
+        s.store_id
+) AS staff_revenue
+ORDER BY total_revenue DESC
+LIMIT 3;
+
+-- Advantages (Subquery):
+-- • Step-by-step logic is easy to follow
+-- Disadvantages (Subquery):
+-- • Nested structure may reduce readability
+-- • Less efficient on the very large datasets
+
+
+
+-- CTE SOLUTION
+
+WITH staff_revenue AS (
+    SELECT
+        s.staff_id,
+        s.first_name,
+        s.last_name,
+        s.store_id,
+        SUM(p.amount) AS total_revenue
+    FROM public.payment AS p
+    INNER JOIN public.staff AS s
+        ON p.staff_id = s.staff_id
+    WHERE p.payment_date >= DATE '2017-01-01'
+      AND p.payment_date <= DATE '2017-12-31'
+    GROUP BY
+        s.staff_id,
+        s.first_name,
+        s.last_name,
+        s.store_id
+)
+SELECT
+    staff_id,
+    first_name,
+    last_name,
+    store_id,
+    total_revenue
+FROM staff_revenue
+ORDER BY total_revenue DESC
+LIMIT 3;
+
+-- Advantages (CTE):
+-- • Best readability and explanation
+-- • Easy to debug and maintain
+-- Disadvantages (CTE):
+-- • Slightly complex for small datasets
+
+
+
+/* 
+   PART 2 – TASK 2
+   TASK CONDITIONS:
+   Show the five most rented movies and their expected
+   audience age group based on movie ratings.
+
+   BUSINESS LOGIC INTERPRETATION:
+   The marketing team uses movie ratings to estimate
+   suitable audience age groups for popular films.
+ */
+
+
+-- JOIN SOLUTION
+
+SELECT
+    f.title,
+    COUNT(r.rental_id) AS number_of_rentals,
+    CASE
+        WHEN f.rating = 'G' THEN 'All ages'
+        WHEN f.rating = 'PG' THEN '8+'
+        WHEN f.rating = 'PG-13' THEN '13+'
+        WHEN f.rating = 'R' THEN '17+'
+        ELSE '18+'
+    END AS expected_age_group
+FROM public.film AS f
+INNER JOIN public.inventory AS i
+    ON f.film_id = i.film_id
+INNER JOIN public.rental AS r
+    ON i.inventory_id = r.inventory_id
+GROUP BY
+    f.title,
+    f.rating
+ORDER BY number_of_rentals DESC
+LIMIT 5;
+
+-- Advantages (JOIN):
+-- • Accurate rental counting
+-- • Clear data relationships
+-- Disadvantages (JOIN):
+-- • CASE logic may slightly increases complexity
+
+
+
+/* 
+   PART 3 – V1
+   TASK CONDITIONS:
+   Find actors with the longest inactivity period.
+
+   BUSINESS LOGIC INTERPRETATION:
+   This helps understand which actors have not appeared
+   in recent films by comparing their last release year
+   with the current year.
+ */
+
+-- JOIN SOLUTION
+
+SELECT
+    a.first_name,
+    a.last_name,
+    EXTRACT(YEAR FROM CURRENT_DATE) - MAX(f.release_year) AS inactivity_years
+FROM public.actor AS a
+INNER JOIN public.film_actor AS fa
+    ON a.actor_id = fa.actor_id
+INNER JOIN public.film AS f
+    ON fa.film_id = f.film_id
+GROUP BY
+    a.first_name,
+    a.last_name
+ORDER BY inactivity_years DESC;
+
+-- Advantages:
+-- • Simple and effective calculation
+-- • Uses existing schema attributes
+-- Disadvantages:
+-- • Assumes release_year reflects the actual activity
+
+
+
+/* 
+   PART 3 – V2
+   TASK CONDITIONS:
+   Identify year gaps between movies for each actor.
+
+   BUSINESS LOGIC INTERPRETATION:
+   This query will highlights breaks or slow periods in an
+   actor’s career by comparing the release years.
+  */
+
+-- CTE SOLUTION
+
+WITH actor_movies AS (
+    SELECT
+        a.actor_id,
+        a.first_name,
+        a.last_name,
+        f.release_year
+    FROM public.actor AS a
+    INNER JOIN public.film_actor AS fa
+        ON a.actor_id = fa.actor_id
+    INNER JOIN public.film AS f
+        ON fa.film_id = f.film_id
+)
+SELECT
+    m1.first_name,
+    m1.last_name,
+    m2.release_year - m1.release_year AS gap_years
+FROM actor_movies AS m1
+INNER JOIN actor_movies AS m2
+    ON m1.actor_id = m2.actor_id
+   AND m2.release_year > m1.release_year
+ORDER BY gap_years DESC;
+
+-- Advantages (CTE):
+-- • Clear separation of logic
+-- • Easy to explain during review
+-- Disadvantages (CTE):
+-- • it will Compares the all possible combinations, not only consecutive years
+
+
